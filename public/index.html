@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SpendPulse v1.0 • Cash & Online Expense Tracker</title>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; max-width: 760px; margin: 32px auto; background: #f1f5f9; color: #1e293b; }
+    .card { background: #fff; padding: 22px; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); margin-bottom: 18px; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    h1 { margin: 0; font-size: 1.4rem; color: #0f172a; }
+    .db-pills { display: flex; gap: 6px; font-size: 0.76rem; font-weight: bold; }
+    .pill { padding: 4px 10px; border-radius: 16px; background: #e2e8f0; }
+    .pill.ok { background: #dcfce7; color: #166534; }
+    .pill.bad { background: #fee2e2; color: #991b1b; }
+    .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
+    .stat-box { padding: 14px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; }
+    .stat-label { font-size: 0.8rem; color: #64748b; font-weight: 600; }
+    .stat-val { font-size: 1.35rem; font-weight: 700; margin-top: 4px; }
+    .cash-txt { color: #059669; }
+    .online-txt { color: #2563eb; }
+    .split-bar { height: 10px; border-radius: 6px; background: #2563eb; overflow: hidden; margin-bottom: 6px; }
+    .split-cash { height: 100%; background: #10b981; width: 50%; transition: width 0.3s; }
+    .cache-note { font-size: 0.78rem; color: #64748b; display: flex; justify-content: space-between; }
+    .form-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    input, select, button { padding: 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.92rem; }
+    input[type="text"] { flex: 2; }
+    input[type="number"] { flex: 1; min-width: 90px; }
+    button.primary { background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e2e8f0; }
+    .mode-badge { padding: 2px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; }
+    .CASH { background: #d1fae5; color: #065f46; }
+    .ONLINE { background: #dbeafe; color: #1e40af; }
+    .del-btn { background: none; border: none; color: #ef4444; cursor: pointer; font-weight: bold; }
+    .log-list { list-style: none; padding: 0; margin: 0; font-size: 0.82rem; color: #475569; }
+    .log-list li { padding: 6px 0; border-bottom: 1px dashed #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top-bar">
+      <h1>SpendPulse v1.0</h1>
+      <div class="db-pills">
+        <span class="pill" id="pgPill">Postgres</span>
+        <span class="pill" id="redisPill">Redis</span>
+        <span class="pill" id="mongoPill">MongoDB</span>
+      </div>
+    </div>
+
+    <div class="summary-grid">
+      <div class="stat-box">
+        <div class="stat-label">💵 Cash Usage</div>
+        <div class="stat-val cash-txt" id="cashTotal">₹0.00</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">💳 Online Usage</div>
+        <div class="stat-val online-txt" id="onlineTotal">₹0.00</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">📊 Total Spend</div>
+        <div class="stat-val" id="grandTotal">₹0.00</div>
+      </div>
+    </div>
+
+    <div class="split-bar"><div class="split-cash" id="splitCashBar"></div></div>
+    <div class="cache-note">
+      <span id="splitText">Cash 0% vs Online 0%</span>
+      <span id="cacheSource">Source: Loading...</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="form-row">
+      <input type="text" id="titleInput" placeholder="Expense description (e.g., Metro ticket, Lunch)" />
+      <input type="number" id="amountInput" placeholder="Amount (₹)" step="0.01" />
+      <select id="modeSelect">
+        <option value="ONLINE">💳 Online (UPI/Card)</option>
+        <option value="CASH">💵 Cash</option>
+      </select>
+      <select id="catSelect">
+        <option value="Food">Food</option>
+        <option value="Travel">Travel</option>
+        <option value="Bills">Bills</option>
+        <option value="General" selected>General</option>
+      </select>
+      <button class="primary" onclick="addExpense()">+ Add</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr><th>Description</th><th>Category</th><th>Mode</th><th>Amount</th><th></th></tr>
+      </thead>
+      <tbody id="expenseRows"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="stat-label" style="margin-bottom:8px;">📜 MongoDB Audit & Cron Reconciliation Logs</div>
+    <ul class="log-list" id="auditList"></ul>
+  </div>
+
+  <script>
+    async function refreshAll() {
+      try {
+        const hRes = await fetch('/api/health');
+        const h = await hRes.json();
+        setPill('pgPill', 'Postgres', h.databases.postgres);
+        setPill('redisPill', 'Redis', h.databases.redis);
+        setPill('mongoPill', 'MongoDB', h.databases.mongo);
+      } catch {}
+
+      const sRes = await fetch('/api/summary');
+      const s = await sRes.json();
+      document.getElementById('cashTotal').textContent = `₹${s.cashTotal.toFixed(2)}`;
+      document.getElementById('onlineTotal').textContent = `₹${s.onlineTotal.toFixed(2)}`;
+      document.getElementById('grandTotal').textContent = `₹${s.grandTotal.toFixed(2)}`;
+      document.getElementById('cacheSource').textContent = `Loaded from: ${s.source}`;
+
+      const cashPct = s.grandTotal > 0 ? Math.round((s.cashTotal / s.grandTotal) * 100) : 50;
+      const onlinePct = s.grandTotal > 0 ? 100 - cashPct : 50;
+      document.getElementById('splitCashBar').style.width = `${cashPct}%`;
+      document.getElementById('splitText').textContent = s.grandTotal > 0
+        ? `Cash ${cashPct}% vs Online ${onlinePct}%`
+        : 'No expenses logged yet';
+
+      const eRes = await fetch('/api/expenses');
+      const expenses = await eRes.json();
+      document.getElementById('expenseRows').innerHTML = expenses.map(e => `
+        <tr>
+          <td>${e.title}</td>
+          <td>${e.category}</td>
+          <td><span class="mode-badge ${e.payment_mode}">${e.payment_mode}</span></td>
+          <td><strong>₹${parseFloat(e.amount).toFixed(2)}</strong></td>
+          <td><button class="del-btn" onclick="delExpense(${e.id})">✕</button></td>
+        </tr>
+      `).join('');
+
+      const lRes = await fetch('/api/logs');
+      const logs = await lRes.json();
+      document.getElementById('auditList').innerHTML = logs.map(l => `
+        <li><strong>[${new Date(l.createdAt).toLocaleTimeString()}] ${l.event}</strong> — ${JSON.stringify(l.details)}</li>
+      `).join('');
+    }
+
+    function setPill(id, label, ok) {
+      const el = document.getElementById(id);
+      el.className = `pill ${ok ? 'ok' : 'bad'}`;
+      el.textContent = `${ok ? '🟢' : '🔴'} ${label}`;
+    }
+
+    async function addExpense() {
+      const title = document.getElementById('titleInput').value.trim();
+      const amount = document.getElementById('amountInput').value;
+      const payment_mode = document.getElementById('modeSelect').value;
+      const category = document.getElementById('catSelect').value;
+      if (!title || !amount) return;
+
+      await fetch('/api/expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, amount, payment_mode, category })
+      });
+      document.getElementById('titleInput').value = '';
+      document.getElementById('amountInput').value = '';
+      refreshAll();
+    }
+
+    async function delExpense(id) {
+      await fetch(`/api/expenses/${id}`, { method: 'DELETE' });
+      refreshAll();
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 5000);
+  </script>
+</body>
+</html>
