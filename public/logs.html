@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SpendPulse • Audit & Cron Logs</title>
+  <style>
+    :root { --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --box: #f8fafc; }
+    body.dark { --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8; --border: #334155; --box: #0f172a; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; max-width: 780px; margin: 28px auto; background: var(--bg); color: var(--text); transition: 0.2s; }
+    .card { background: var(--card); padding: 22px; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); border: 1px solid var(--border); }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px; }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .actions { display: flex; gap: 8px; align-items: center; }
+    .btn { text-decoration: none; background: var(--box); color: var(--text); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.82rem; font-weight: 600; }
+    .btn.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .log-list { list-style: none; padding: 0; margin: 0; font-size: 0.84rem; color: var(--muted); }
+    .log-list li { padding: 10px 6px; border-bottom: 1px dashed var(--border); word-break: break-word; }
+    .log-list strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top-bar">
+      <h1>📜 MongoDB Audit & Cron Reconciliation Logs</h1>
+      <div class="actions">
+        <button class="btn" onclick="manualReconcile()">🔄 Sync Now</button>
+        <button class="btn" onclick="toggleTheme()" id="themeBtn">🌙 Dark</button>
+        <a href="/" class="btn primary">← Back to Dashboard</a>
+      </div>
+    </div>
+    <ul class="log-list" id="auditList"><li>Loading logs...</li></ul>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      document.body.classList.toggle('dark');
+      const isDark = document.body.classList.contains('dark');
+      localStorage.setItem('sp_theme', isDark ? 'dark' : 'light');
+      document.getElementById('themeBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
+    }
+
+    async function loadLogs() {
+      try {
+        const res = await fetch('/api/logs');
+        const logs = await res.json();
+        document.getElementById('auditList').innerHTML = logs.length
+          ? logs.map(l => `<li><strong>[${new Date(l.createdAt).toLocaleString()}] ${l.event}</strong> — ${JSON.stringify(l.details)}</li>`).join('')
+          : '<li>No audit logs recorded yet.</li>';
+      } catch {
+        document.getElementById('auditList').innerHTML = '<li>Failed to load logs from /api/logs.</li>';
+      }
+    }
+
+    async function manualReconcile() {
+      await fetch('/api/cron/reconcile', { method: 'POST' });
+      loadLogs();
+    }
+
+    if (localStorage.getItem('sp_theme') === 'dark') {
+      document.body.classList.add('dark');
+      document.getElementById('themeBtn').textContent = '☀️ Light';
+    }
+    loadLogs();
+    setInterval(loadLogs, 5000);
+  </script>
+</body>
+</html>
