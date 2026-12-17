@@ -11,11 +11,11 @@
     .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px; }
     h1 { margin: 0; font-size: 1.4rem; }
     .ver-tag { font-size: 0.72rem; background: #2563eb; color: #fff; padding: 2px 8px; border-radius: 10px; vertical-align: middle; }
-    .db-pills { display: flex; gap: 6px; font-size: 0.76rem; font-weight: bold; align-items: center; }
+    .db-pills { display: flex; gap: 6px; font-size: 0.76rem; font-weight: bold; align-items: center; flex-wrap: wrap; }
     .pill { padding: 4px 10px; border-radius: 16px; background: var(--border); }
     .pill.ok { background: #dcfce7; color: #166534; }
     .pill.bad { background: #fee2e2; color: #991b1b; }
-    .theme-btn { background: var(--box); color: var(--text); border: 1px solid var(--border); padding: 4px 10px; border-radius: 16px; cursor: pointer; font-size: 0.8rem; }
+    .theme-btn { background: var(--box); color: var(--text); border: 1px solid var(--border); padding: 4px 10px; border-radius: 16px; cursor: pointer; font-size: 0.8rem; text-decoration: none; display: inline-block; }
     .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
     .stat-box { padding: 14px; border-radius: 10px; background: var(--box); border: 1px solid var(--border); }
     .stat-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
@@ -40,18 +40,17 @@
     .CASH { background: #d1fae5; color: #065f46; }
     .ONLINE { background: #dbeafe; color: #1e40af; }
     .del-btn { background: none; border: none; color: #ef4444; cursor: pointer; font-weight: bold; }
-    .log-list { list-style: none; padding: 0; margin: 0; font-size: 0.82rem; color: var(--muted); }
-    .log-list li { padding: 6px 0; border-bottom: 1px dashed var(--border); }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="top-bar">
-      <h1>SpendPulse <span class="ver-tag">v1.1</span></h1>
+      <h1>SpendPulse <span class="ver-tag">v1.2</span></h1>
       <div class="db-pills">
         <span class="pill" id="pgPill">Postgres</span>
         <span class="pill" id="redisPill">Redis</span>
         <span class="pill" id="mongoPill">MongoDB</span>
+        <a href="/logs.html" class="theme-btn">📜 Logs</a>
         <button class="theme-btn" onclick="toggleTheme()" id="themeBtn">🌙 Dark</button>
       </div>
     </div>
@@ -112,18 +111,15 @@
     </table>
   </div>
 
-  <div class="card">
-    <div class="stat-label" style="margin-bottom:8px;">📜 MongoDB Audit & Cron Reconciliation Logs</div>
-    <ul class="log-list" id="auditList"></ul>
-  </div>
-
   <script>
     let allExpenses = [];
     let currentFilter = 'ALL';
 
     function toggleTheme() {
       document.body.classList.toggle('dark');
-      document.getElementById('themeBtn').textContent = document.body.classList.contains('dark') ? '☀️ Light' : '🌙 Dark';
+      const isDark = document.body.classList.contains('dark');
+      localStorage.setItem('sp_theme', isDark ? 'dark' : 'light');
+      document.getElementById('themeBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
     }
 
     function setFilter(mode, btn) {
@@ -172,12 +168,6 @@
       const eRes = await fetch('/api/expenses');
       allExpenses = await eRes.json();
       renderTable();
-
-      const lRes = await fetch('/api/logs');
-      const logs = await lRes.json();
-      document.getElementById('auditList').innerHTML = logs.map(l => `
-        <li><strong>[${new Date(l.createdAt).toLocaleTimeString()}] ${l.event}</strong> — ${JSON.stringify(l.details)}</li>
-      `).join('');
     }
 
     function setPill(id, label, ok) {
@@ -211,6 +201,11 @@
     async function manualReconcile() {
       await fetch('/api/cron/reconcile', { method: 'POST' });
       refreshAll();
+    }
+
+    if (localStorage.getItem('sp_theme') === 'dark') {
+      document.body.classList.add('dark');
+      document.getElementById('themeBtn').textContent = '☀️ Light';
     }
 
     refreshAll();
