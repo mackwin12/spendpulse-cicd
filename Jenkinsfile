@@ -20,7 +20,7 @@ pipeline {
 
         stage('Deploy Multi-DB Stack') {
             steps {
-                sh 'docker compose up -d --build'
+                sh 'docker compose up -d --build --remove-orphans'
             }
         }
 
@@ -46,7 +46,7 @@ pipeline {
             sh '''
                 git fetch --tags
                 git checkout ${LAST_GOOD_TAG}
-                docker compose up -d --build
+                docker compose up -d --build --remove-orphans
             '''
         }
         always {
