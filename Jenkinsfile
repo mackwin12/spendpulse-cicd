@@ -28,7 +28,7 @@ pipeline {
             steps {
                 sh '''
                     sleep 8
-                    curl -fsS http://localhost:3000/api/health
+                    curl -fsS --retry 10 --retry-delay 3 --retry-connrefused http://localhost:3000/api/health
                     echo ""
                     curl -fsS http://localhost:3000/api/summary > /dev/null
                     echo "Smoke test passed!"
