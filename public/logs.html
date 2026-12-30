@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>SpendPulse • Audit & Cron Logs</title>
+  <title>SpendPulse v1.4 • Audit & Cron Logs</title>
   <style>
     :root { --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --box: #f8fafc; }
     body.dark { --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8; --border: #334155; --box: #0f172a; }
@@ -13,6 +13,9 @@
     .actions { display: flex; gap: 8px; align-items: center; }
     .btn { text-decoration: none; background: var(--box); color: var(--text); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.82rem; font-weight: 600; }
     .btn.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .filter-bar { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    .filter-btn { padding: 4px 12px; border-radius: 14px; font-size: 0.78rem; cursor: pointer; border: 1px solid var(--border); background: var(--box); color: var(--text); }
+    .filter-btn.active { background: #2563eb; color: #fff; border-color: #2563eb; }
     .log-list { list-style: none; padding: 0; margin: 0; font-size: 0.84rem; color: var(--muted); }
     .log-list li { padding: 10px 6px; border-bottom: 1px dashed var(--border); word-break: break-word; }
     .log-list strong { color: var(--text); }
@@ -28,10 +31,21 @@
         <a href="/" class="btn primary">← Back to Dashboard</a>
       </div>
     </div>
+
+    <div class="filter-bar">
+      <button class="filter-btn active" onclick="setLogFilter('ALL', this)">All</button>
+      <button class="filter-btn" onclick="setLogFilter('EXPENSE_ADDED', this)">Expense Added</button>
+      <button class="filter-btn" onclick="setLogFilter('EXPENSE_DELETED', this)">Expense Deleted</button>
+      <button class="filter-btn" onclick="setLogFilter('CRON_LEDGER_RECONCILED', this)">Cron Reconciled</button>
+    </div>
+
     <ul class="log-list" id="auditList"><li>Loading logs...</li></ul>
   </div>
 
   <script>
+    let allLogs = [];
+    let activeLogFilter = 'ALL';
+
     function toggleTheme() {
       document.body.classList.toggle('dark');
       const isDark = document.body.classList.contains('dark');
@@ -39,13 +53,28 @@
       document.getElementById('themeBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
     }
 
+    function setLogFilter(eventType, btn) {
+      activeLogFilter = eventType;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const filtered = activeLogFilter === 'ALL'
+        ? allLogs
+        : allLogs.filter(l => l.event === activeLogFilter);
+
+      document.getElementById('auditList').innerHTML = filtered.length
+        ? filtered.map(l => `<li><strong>[${new Date(l.createdAt).toLocaleString('en-IN')}] ${l.event}</strong> — ${JSON.stringify(l.details)}</li>`).join('')
+        : '<li>No audit logs found for this filter.</li>';
+    }
+
     async function loadLogs() {
       try {
         const res = await fetch('/api/logs');
-        const logs = await res.json();
-        document.getElementById('auditList').innerHTML = logs.length
-          ? logs.map(l => `<li><strong>[${new Date(l.createdAt).toLocaleString()}] ${l.event}</strong> — ${JSON.stringify(l.details)}</li>`).join('')
-          : '<li>No audit logs recorded yet.</li>';
+        allLogs = await res.json();
+        renderLogs();
       } catch {
         document.getElementById('auditList').innerHTML = '<li>Failed to load logs from /api/logs.</li>';
       }
