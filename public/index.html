@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>SpendPulse v1.2 • Cash & Online Expense Tracker</title>
+  <title>SpendPulse v1.4 • Cash & Online Expense Tracker</title>
   <style>
     :root { --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --box: #f8fafc; }
     body.dark { --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8; --border: #334155; --box: #0f172a; }
@@ -45,11 +45,12 @@
 <body>
   <div class="card">
     <div class="top-bar">
-      <h1>SpendPulse <span class="ver-tag">v1.2</span></h1>
+      <h1>SpendPulse <span class="ver-tag">v1.4</span></h1>
       <div class="db-pills">
         <span class="pill" id="pgPill">Postgres</span>
         <span class="pill" id="redisPill">Redis</span>
         <span class="pill" id="mongoPill">MongoDB</span>
+        <a href="/api/expenses/export" download="spendpulse-expenses.csv" class="theme-btn">⬇ CSV</a>
         <a href="/logs.html" class="theme-btn">📜 Logs</a>
         <button class="theme-btn" onclick="toggleTheme()" id="themeBtn">🌙 Dark</button>
       </div>
