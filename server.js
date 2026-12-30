@@ -6,7 +6,7 @@ const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v1.0';
+const APP_VERSION = 'v1.4';
 
 const POSTGRES_URI = process.env.POSTGRES_URI || 'postgres://admin:password@localhost:5432/expensedb';
 const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
@@ -114,8 +114,40 @@ app.get('/api/expenses', async (req, res) => {
   res.json(rows);
 });
 
+// Export All Expenses as CSV (PostgreSQL)
+app.get('/api/expenses/export', async (req, res) => {
+  try {
+    const { rows } = await pgPool.query(
+      'SELECT id, title, amount, payment_mode, category, created_at FROM expenses ORDER BY created_at DESC'
+    );
+
+    const headers = ['ID', 'Title', 'Amount (INR)', 'Payment Mode', 'Category', 'Created At'];
+    const escapeCsv = (val) => {
+      if (val === null || val === undefined) return '""';
+      return `"${String(val).replace(/"/g, '""')}"`;
+    };
+
+    const csvRows = rows.map(r => [
+      r.id,
+      escapeCsv(r.title),
+      r.amount,
+      escapeCsv(r.payment_mode),
+      escapeCsv(r.category),
+      escapeCsv(new Date(r.created_at).toISOString())
+    ].join(','));
+
+    const csv = [headers.join(','), ...csvRows].join('\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="spendpulse-expenses.csv"');
+    res.status(200).send(csv);
+  } catch (err) {
+    console.error('CSV export error:', err);
+    res.status(500).json({ error: 'Failed to export expenses' });
+  }
+});
+
 app.get('/api/logs', async (req, res) => {
-  const logs = await AuditLog.find().sort({ createdAt: -1 }).limit(15);
+  const logs = await AuditLog.find().sort({ createdAt: -1 }).limit(50);
   res.json(logs);
 });
 
