@@ -104,20 +104,31 @@
       <button class="filter-btn" onclick="setFilter('CASH', this)">💵 Cash Only</button>
       <button class="filter-btn" onclick="setFilter('ONLINE', this)">💳 Online Only</button>
     </div>
-<div class="card" style="padding: 1rem; margin-bottom: 1rem;">
-  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-    <strong>Monthly Budget</strong>
-    <div>
-      <input type="number" id="budgetInput" placeholder="₹ Limit (e.g. 15000)" style="width:160px;" />
-      <button type="button" onclick="saveBudget()">Set Limit</button>
+</div>
+<div class="card" style="padding: 1rem 1.25rem; margin-bottom: 1rem;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+    <strong style="font-size:1rem;">Monthly Budget</strong>
+    <div style="display:flex; align-items:center; gap:0.5rem;">
+      <input
+        type="number"
+        id="budgetInput"
+        placeholder="₹ Limit (e.g. 15000)"
+        style="width:140px; height:36px; padding:0 0.75rem; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#f8fafc; font-size:0.9rem; box-sizing:border-box;"
+      />
+      <button
+        type="button"
+        onclick="saveBudget()"
+        style="height:36px; padding:0 0.9rem; border-radius:8px; border:1px solid #334155; background:#1e293b; color:#f8fafc; font-size:0.85rem; font-weight:500; cursor:pointer; white-space:nowrap;"
+      >
+        Set Limit
+      </button>
     </div>
   </div>
-  <div style="background:#e5e7eb; height:10px; border-radius:999px; margin-top:0.75rem; overflow:hidden;">
-    <div id="budgetBar" style="height:100%; width:0%; background:#10b981; transition:width 0.3s;"></div>
+  <div style="background:#1e293b; height:8px; border-radius:999px; margin-top:0.85rem; overflow:hidden;">
+    <div id="budgetBar" style="height:100%; width:0%; background:#10b981; border-radius:999px; transition:width 0.3s ease;"></div>
   </div>
-  <small id="budgetStatus" style="display:block; margin-top:0.4rem;"></small>
+  <small id="budgetStatus" style="display:block; margin-top:0.5rem; color:#94a3b8; font-size:0.85rem;"></small>
 </div>
-
 <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
   <button type="button" onclick="quickFill('Metro / Auto', 60, 'ONLINE', 'Travel')">Metro / Auto</button>
   <button type="button" onclick="quickFill('Tea / Lunch', 150, 'ONLINE', 'Food')">Tea / Lunch</button>
