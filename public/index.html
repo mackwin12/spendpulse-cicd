@@ -1,9 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <head>
   <meta charset="UTF-8">
   <title>SpendPulse v1.4 • Cash & Online Expense Tracker</title>
-  <style>
+body.dark-mode { background: #111827; color: #f3f4f6; }
+body.dark-mode .card { background: #1f2937; border-color: #374151; } 
+ <style>
     :root { --bg: #f1f5f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --box: #f8fafc; }
     body.dark { --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8; --border: #334155; --box: #0f172a; }
     body { font-family: 'Segoe UI', Arial, sans-serif; max-width: 780px; margin: 28px auto; background: var(--bg); color: var(--text); transition: 0.2s; }
@@ -62,7 +65,7 @@
         <div class="stat-val cash-txt" id="cashTotal">₹0.00</div>
       </div>
       <div class="stat-box">
-        <div class="stat-label">💳 Online Usage</div>
+       <div class="stat-label">💳 Online Usage</div>
         <div class="stat-val online-txt" id="onlineTotal">₹0.00</div>
       </div>
       <div class="stat-box">
@@ -103,7 +106,43 @@
       <button class="filter-btn" onclick="setFilter('CASH', this)">💵 Cash Only</button>
       <button class="filter-btn" onclick="setFilter('ONLINE', this)">💳 Online Only</button>
     </div>
+<div class="card" style="padding: 1rem; margin-bottom: 1rem;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+    <strong>Monthly Budget</strong>
+    <div>
+      <input type="number" id="budgetInput" placeholder="₹ Limit (e.g. 15000)" style="width:160px;" />
+      <button type="button" onclick="saveBudget()">Set Limit</button>
+    </div>
+  </div>
+  <div style="background:#e5e7eb; height:10px; border-radius:999px; margin-top:0.75rem; overflow:hidden;">
+    <div id="budgetBar" style="height:100%; width:0%; background:#10b981; transition:width 0.3s;"></div>
+  </div>
+  <small id="budgetStatus" style="display:block; margin-top:0.4rem;"></small>
+</div>
 
+<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+  <button type="button" onclick="quickFill('Metro / Auto', 60, 'ONLINE', 'Travel')">Metro / Auto</button>
+  <button type="button" onclick="quickFill('Tea / Lunch', 150, 'ONLINE', 'Food')">Tea / Lunch</button>
+  <button type="button" onclick="quickFill('Groceries', 500, 'ONLINE', 'Groceries')">Groceries</button>
+</div>
+
+<div class="card" style="padding:1rem; margin-bottom:1rem; max-width:480px;">
+  <canvas id="categoryChart" height="180"></canvas>
+</div>
+
+<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+  <input type="text" id="searchInput" placeholder="Search title or category..." oninput="applyFilters()" />
+  <select id="modeFilter" onchange="applyFilters()">
+    <option value="ALL">All Modes</option>
+    <option value="CASH">Cash</option>
+    <option value="ONLINE">Online</option>
+  </select>
+  <select id="dateFilter" onchange="applyFilters()">
+    <option value="ALL">All Time</option>
+    <option value="WEEK">This Week</option>
+    <option value="MONTH">This Month</option>
+  </select>
+</div>
     <table>
       <thead>
         <tr><th>Description</th><th>Category</th><th>Mode</th><th>Amount</th><th></th></tr>
@@ -212,5 +251,131 @@
     refreshAll();
     setInterval(refreshAll, 5000);
   </script>
+<script>
+let categoryChartInstance = null;
+
+function quickFill(title, amount, mode, category) {
+  const t = document.getElementById('title');
+  const a = document.getElementById('amount');
+  const m = document.getElementById('payment_mode');
+  const c = document.getElementById('category');
+  if (t) t.value = title;
+  if (a) a.value = amount;
+  if (m) m.value = mode;
+  if (c) c.value = category;
+}
+
+function saveBudget() {
+  const val = parseFloat(document.getElementById('budgetInput').value);
+  if (!isNaN(val) && val > 0) {
+    localStorage.setItem('monthlyBudget', val);
+    updateBudgetUI();
+  }
+}
+
+function updateBudgetUI() {
+  const limit = parseFloat(localStorage.getItem('monthlyBudget') || '15000');
+  const input = document.getElementById('budgetInput');
+  if (input) input.value = limit;
+  const now = new Date();
+  const monthTotal = allExpenses
+    .filter(e => {
+      const d = new Date(e.created_at);
+      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    })
+    .reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
+
+  const pct = Math.min((monthTotal / limit) * 100, 100);
+  const bar = document.getElementById('budgetBar');
+  const status = document.getElementById('budgetStatus');
+
+  if (bar) {
+    bar.style.width = pct + '%';
+    bar.style.background = pct >= 100 ? '#ef4444' : pct >= 80 ? '#f59e0b' : '#10b981';
+  }
+  if (status) {
+    status.textContent = `₹${monthTotal.toFixed(0)} spent of ₹${limit.toFixed(0)} (${pct.toFixed(0)}%)`;
+  }
+}
+
+async function loadCategoryChart() {
+  const res = await fetch('/api/analytics/categories');
+  const data = await res.json();
+  const ctx = document.getElementById('categoryChart');
+  if (!ctx) return;
+
+  if (categoryChartInstance) categoryChartInstance.destroy();
+  categoryChartInstance = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: data.map(d => d.category),
+      datasets: [{
+        data: data.map(d => d.total),
+        backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899']
+      }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+  });
+}
+
+function applyFilters() {
+  const q = (document.getElementById('searchInput').value || '').toLowerCase();
+  const mode = document.getElementById('modeFilter').value;
+  const dateRange = document.getElementById('dateFilter').value;
+  const now = new Date();
+
+  const filtered = allExpenses.filter(e => {
+    const matchesText = e.title.toLowerCase().includes(q) || (e.category || '').toLowerCase().includes(q);
+    const matchesMode = mode === 'ALL' || e.payment_mode === mode;
+    const d = new Date(e.created_at);
+    let matchesDate = true;
+    if (dateRange === 'WEEK') {
+      matchesDate = (now - d) / (1000 * 60 * 60 * 24) <= 7;
+    } else if (dateRange === 'MONTH') {
+      matchesDate = d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    }
+    return matchesText && matchesMode && matchesDate;
+  });
+
+  const tbody = document.getElementById('expenseRows');
+  if (tbody) {
+    tbody.innerHTML = filtered.map(e => `
+      <tr>
+        <td>${e.title}</td>
+        <td>${e.category || 'General'}</td>
+        <td>${e.payment_mode}</td>
+        <td>₹${parseFloat(e.amount).toFixed(2)}</td>
+        <td>
+          <button type="button" onclick='editExpense(${JSON.stringify(e)})'>Edit</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+}
+
+async function editExpense(exp) {
+  const title = prompt('Update title:', exp.title);
+  if (title === null) return;
+  const amount = prompt('Update amount (₹):', exp.amount);
+  if (amount === null) return;
+  const mode = prompt('Payment mode (CASH or ONLINE):', exp.payment_mode);
+  if (!mode) return;
+  const category = prompt('Category:', exp.category || 'General');
+
+  await fetch(`/api/expenses/${exp.id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, amount: parseFloat(amount), payment_mode: mode.toUpperCase(), category })
+  });
+  location.reload();
+}
+
+// Initialize chart & budget on load
+fetch('/api/expenses').then(r => r.json()).then(data => {
+  allExpenses = data;
+  updateBudgetUI();
+  loadCategoryChart();
+});
+</script>
 </body>
 </html>

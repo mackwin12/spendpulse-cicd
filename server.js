@@ -179,7 +179,51 @@ app.delete('/api/expenses/:id', async (req, res) => {
   await AuditLog.create({ event: 'EXPENSE_DELETED', details: { id: req.params.id } });
   res.status(204).end();
 });
+// 1. Update Existing Expense (PostgreSQL -> sync Redis -> log to MongoDB)
+app.put('/api/expenses/:id', async (req, res) => {
+  try {
+    const { title, amount, payment_mode, category } = req.body;
+    if (!title || !amount || !['CASH', 'ONLINE'].includes(payment_mode)) {
+      return res.status(400).json({ error: 'Valid title, amount, and payment_mode (CASH/ONLINE) required' });
+    }
 
+    const { rows } = await pgPool.query(
+      `UPDATE expenses
+       SET title = $1, amount = $2, payment_mode = $3, category = $4
+       WHERE id = $5
+       RETURNING *`,
+      [title.trim(), parseFloat(amount), payment_mode, category || 'General', req.params.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Expense not found' });
+    }
+
+    await syncTotalsToRedis();
+    await AuditLog.create({ event: 'EXPENSE_UPDATED', details: { id: req.params.id, title: rows[0].title, amount: rows[0].amount } });
+    res.json(rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update expense' });
+  }
+});
+
+// 2. Category Breakdown for Current Month (PostgreSQL)
+app.get('/api/analytics/categories', async (req, res) => {
+  try {
+    const { rows } = await pgPool.query(`
+      SELECT
+        COALESCE(category, 'General') AS category,
+        SUM(amount)::float AS total
+      FROM expenses
+      WHERE DATE_TRUNC('month', created_at) = DATE_TRUNC('month', CURRENT_DATE)
+      GROUP BY COALESCE(category, 'General')
+      ORDER BY total DESC;
+    `);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch category breakdown' });
+  }
+});
 // Purpose-Built Cron Endpoint: Reconcile PostgreSQL Ledger -> Redis Cache & Audit in MongoDB
 app.post('/api/cron/reconcile', async (req, res) => {
   const totals = await syncTotalsToRedis();
