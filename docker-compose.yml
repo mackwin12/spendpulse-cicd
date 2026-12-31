@@ -50,9 +50,9 @@ services:
       - "3000:3000"
     environment:
       PORT: 3000
-      DATABASE_URL: postgres://${DB_USER}:${DB_PASS}@postgres:5432/expensedb
+      POSTGRES_URI: postgres://${DB_USER}:${DB_PASS}@postgres:5432/expensedb
       REDIS_URL: redis://redis:6379
-      MONGO_URL: mongodb://${DB_USER}:${DB_PASS}@mongodb:27017/auditlogs?authSource=admin
+      MONGO_URI: mongodb://${DB_USER}:${DB_PASS}@mongodb:27017/auditlogs?authSource=admin
     depends_on:
       postgres:
         condition: service_healthy
